@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+*.log
+
+# 本地运行环境与便携打包产物（体积大，不进入源码仓库）
+runtime/
+dist/
+*.zip
