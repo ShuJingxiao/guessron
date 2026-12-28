@@ -183,6 +183,22 @@ class ViewAndPrivacyTests(EngineTestBase):
         self.assertNotIn("waits", view["b"])
         self.assertNotIn("waits", view["pending"])
 
+    def test_attacker_can_see_wrong_guess_in_real_time(self) -> None:
+        game = self.make_game()
+        self.setup_b(game, waits=[T("5s"), T("8s")])
+        game.submit_guess(T("1m"))
+        self.assertEqual(game.pending["type"], "b_guess")
+        view = game.get_view_for(0, suppress_handoff=True, online=True)
+        self.assertEqual(view["pending"]["type"], "b_guess")
+        self.assertEqual(view["pending"]["player"], 1)
+        self.assertEqual(view["pending"]["round_guesses"], [T("1m")])
+        self.assertEqual(view["b"]["round_guesses"], [T("1m")])
+
+        game.submit_guess(T("9m"))
+        view = game.get_view_for(0, suppress_handoff=True, online=True)
+        self.assertEqual(view["pending"]["type"], "b_draw")
+        self.assertEqual(view["b"]["round_guesses"], [T("1m"), T("9m")])
+
 
 class AStageTests(EngineTestBase):
     def test_a_stage_junme_counter(self) -> None:

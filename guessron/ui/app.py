@@ -546,22 +546,20 @@ class App:
         self.canvas.configure(cursor="hand2" if inside else "")
         if self.discard_mode != "single" or self.chi_options is not None:
             return
-        over_hand = False
         new = None
         for x1, y1, x2, y2, tile, from_drawn, key in self._hand_regions:
             if x1 <= x <= x2 and y1 <= y <= y2:
-                over_hand = True
                 if self.declare_mode is None or tile in self.declare_eligible:
                     new = (key, tile, from_drawn)
                 break
-        if over_hand and new is None:
+        if new is None:
             if self.hover_key is not None:
                 self.hover_key = None
                 self.hover_tile = None
                 self.hover_from_drawn = False
                 self._redraw()
             return
-        if new is not None and new[0] != self.hover_key:
+        if new[0] != self.hover_key:
             self.hover_key = new[0]
             self.hover_tile = new[1]
             self.hover_from_drawn = bool(new[2])
@@ -2272,6 +2270,8 @@ class App:
                 self._draw_result_overlay(view, w, h)
         if self.chi_options:
             self._draw_chi_chooser(w, h, hand_top)
+        if ptype in ("b_guess", "b_draw"):
+            self._draw_guess_history(view, w, content_top + 8)
 
     def _hand_metrics(
         self,
@@ -3195,6 +3195,47 @@ class App:
         self.guess_panel_collapsed = collapsed
         self._redraw()
 
+    def _draw_guess_history(
+        self, view: dict[str, Any], w: int, y: float
+    ) -> None:
+        """B 阶段攻方视角：显示守方本轮已经提交的猜牌（含猜错）。"""
+        b = view.get("b") or {}
+        if b.get("attacker") != view.get("viewer"):
+            return
+        guesses = list(b.get("round_guesses", []))
+        panel_w = 184.0
+        panel_h = 96.0
+        x1 = w - 24 - panel_w
+        x2 = w - 24
+        y1 = y
+        y2 = y1 + panel_h
+        self._round_rect(x1, y1 + 4, x2, y2 + 4, 12, fill="#04100c")
+        self._round_rect(
+            x1, y1, x2, y2, 12,
+            fill="#0a211b", outline="#315b4a", width=1,
+        )
+        self._text(
+            (x1 + x2) / 2, y1 + 20, "对方猜牌",
+            font=theme.font(9, bold=True), fill=theme.GOLD_BRIGHT,
+        )
+        slot_w, slot_h, gap = 28, 46, 8
+        total_w = 2 * slot_w + gap
+        sx = (x1 + x2) / 2 - total_w / 2
+        sy = y1 + 36
+        for index in range(2):
+            px = sx + index * (slot_w + gap)
+            if index < len(guesses):
+                self._draw_tile(px, sy, slot_w, slot_h, guesses[index])
+            else:
+                self._round_rect(
+                    px, sy, px + slot_w, sy + slot_h, 7,
+                    fill="#0c2a22", outline="#2a4e3f", width=1,
+                )
+                self._text(
+                    px + slot_w / 2, sy + slot_h / 2, "?",
+                    font=theme.font(14, bold=True), fill=theme.FAINT,
+                )
+
     def _draw_guess_overlay(self, view: dict[str, Any], w: int, h: int) -> None:
         if self.guess_panel_collapsed:
             expand_w, expand_h = 178, 38
@@ -3205,13 +3246,11 @@ class App:
             )
             return
 
-        # 背景遮罩；点击遮罩也可以收起面板查看牌河
+        # 背景遮罩；点击面板外只拦截操作，只有“收起”按钮能收起面板
         self.canvas.create_rectangle(
             0, 0, w, h, fill="#000000", stipple="gray50", outline=""
         )
-        self._hotspot(
-            0, 0, w, h, lambda: self._set_guess_panel_collapsed(True)
-        )
+        self._hotspot(0, 0, w, h, lambda: None)
 
         panel_w = min(760, w - 100)
         panel_h = 382
