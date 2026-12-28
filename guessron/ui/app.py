@@ -1444,6 +1444,11 @@ class App:
             "同学打开“加入联机房间”，填写上面的任一地址和房间令牌；双方准备后自动开局。",
             font=theme.font(10), fill=theme.MUTED, anchor="w", width=panel_w - 68,
         )
+        self._text(
+            x1 + 34, y1 + 430,
+            "同机双开能连但另一台电脑连不上：在房主电脑双击根目录“允许局域网连接.bat”并同意 UAC。",
+            font=theme.font(9), fill=theme.GOLD, anchor="w", width=panel_w - 68,
+        )
         button_y = 748
         self._button(
             x1, button_y, 200, 44,

@@ -79,6 +79,8 @@ python main.py
 
 两台电脑在同一个 Wi-Fi 或同一局域网时，直接让同学填写房主大厅里的 `ws://局域网IP:端口`。房主电脑需要在 Windows 防火墙中允许本游戏进程的入站连接；端口默认 8765，若被占用会自动换一个可用端口并显示在大厅。
 
+如果同一台电脑双开能连上、但两台电脑连不上，通常是因为 Windows 把当前 Wi-Fi 识别为“公用网络”，而 Python 只被允许“专用网络”。在房主电脑双击根目录的 `允许局域网连接.bat`，同意 UAC 后重新创建房间。脚本会为便携包内的 Python 和 TCP 8765 端口增加所有网络配置文件的入站规则，不会关闭 Windows 防火墙。
+
 ### 跨局域网：Tailscale
 
 1. 房主和同学都安装 Tailscale，并登录同一个 tailnet；使用便携包时，双方都先双击 `安装Tailscale.bat`，完成 UAC 安装后打开 Tailscale 托盘程序登录。
@@ -182,7 +184,9 @@ D:\guessron
 ├─ run.bat                    双击启动（优先使用 runtime\python）
 ├─ run-tests.bat              使用打包环境运行测试
 ├─ 安装Tailscale.bat          Tailscale 官方安装器入口（需要 UAC）
+├─ 允许局域网连接.bat         为局域网联机添加入站防火墙规则（需要 UAC）
 ├─ tools/install-tailscale.ps1
+├─ tools/allow-lan-firewall.ps1
 ├─ runtime/
 │  ├─ python/                 Python 3.12.10 + Tk 8.6 + Pillow
 │  └─ tailscale/              Tailscale 官方 MSI 安装器
