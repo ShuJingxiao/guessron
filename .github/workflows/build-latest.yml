@@ -3,10 +3,6 @@ name: Build latest portable package
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "测试者运行说明.md"
-      - "docs/**"
   workflow_dispatch:
 
 permissions:
