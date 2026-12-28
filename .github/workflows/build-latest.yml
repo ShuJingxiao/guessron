@@ -53,8 +53,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $items = Get-ChildItem -LiteralPath "staging" -Force | ForEach-Object { $_.Name }
-          & tar.exe -a -c -f "dist\guessron-portable-win64.zip" -C "staging" @items
+          $env:PYTHONIOENCODING = "utf-8"
+          & ".\staging\runtime\python\python.exe" "tools\package_portable.py" "dist\guessron-portable-win64" "staging"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Item "dist\guessron-portable-win64.zip" | Select-Object FullName, Length, LastWriteTime
 
