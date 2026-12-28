@@ -94,8 +94,8 @@ class MeldGeometryTests(unittest.TestCase):
         )
         self.assertGreater(layout["meld_gap"], layout["drawn_gap"])
 
-    def test_river_row_capacity_is_three_times_old_width(self) -> None:
-        self.assertEqual(App._river_capacity(900, 32), 24)
+    def test_river_row_capacity_is_wider_than_old_width(self) -> None:
+        self.assertEqual(App._river_capacity(900, 32), 18)
         self.assertEqual(App._river_capacity(556, 32), 15)
 
 

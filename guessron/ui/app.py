@@ -2543,9 +2543,9 @@ class App:
     def _river_capacity(
         max_width: float, tile_w: int, gap: int = 3
     ) -> int:
-        """牌河每行容量：随可用宽度增加，最多为旧版 8 张的 3 倍。"""
+        """牌河每行容量：随可用宽度增加，最多 18 张（旧版的 2.25 倍）。"""
         fit = int((max_width + gap) // (tile_w + gap))
-        return max(8, min(24, fit))
+        return max(8, min(18, fit))
 
     def _draw_table_river(
         self,
