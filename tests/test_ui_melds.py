@@ -71,6 +71,29 @@ class MeldGeometryTests(unittest.TestCase):
             4 * 26 + 3,
         )
 
+    def test_hand_tile_width_is_stable_across_draws_and_melds(self) -> None:
+        app = App.__new__(App)
+        plain = app._hand_meld_layout(1400, list(range(14)), 0, [])
+        no_drawn = app._hand_meld_layout(1400, list(range(13)), None, [])
+        with_meld = app._hand_meld_layout(
+            1400,
+            list(range(11)),
+            0,
+            [{"kind": "pon", "tiles": [0, 0, 0]}],
+        )
+        self.assertEqual(plain["tile_w"], no_drawn["tile_w"])
+        self.assertEqual(plain["tile_w"], with_meld["tile_w"])
+
+    def test_meld_gap_is_wider_than_drawn_tile_gap(self) -> None:
+        app = App.__new__(App)
+        layout = app._hand_meld_layout(
+            1400,
+            list(range(11)),
+            0,
+            [{"kind": "pon", "tiles": [0, 0, 0]}],
+        )
+        self.assertGreater(layout["meld_gap"], layout["drawn_gap"])
+
 
 if __name__ == "__main__":
     unittest.main()

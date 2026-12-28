@@ -95,6 +95,9 @@ class App:
         self.toast_text: str | None = None
         self._toast_job: str | None = None
         self._resize_job: str | None = None
+        self._auto_discard_job: str | None = None
+        self._auto_discard_key: tuple[Any, ...] | None = None
+        self._auto_discard_sent_key: tuple[Any, ...] | None = None
         self._bg_photo: ImageTk.PhotoImage | None = None
         self._bg_size: tuple[int, int] | None = None
         self.render_scale = 1.0
@@ -626,6 +629,75 @@ class App:
         self.guess_panel_collapsed = False
         self._redraw()
 
+    def _cancel_auto_discard(self) -> None:
+        job = self._auto_discard_job
+        self._auto_discard_job = None
+        self._auto_discard_key = None
+        if job is not None:
+            try:
+                self.root.after_cancel(job)
+            except tk.TclError:
+                pass
+
+    def _b_draw_auto_key(
+        self, view: dict[str, Any] | None
+    ) -> tuple[Any, ...] | None:
+        if view is None:
+            return None
+        pending = view.get("pending", {})
+        if pending.get("type") != "b_draw" or not self._viewer_can_act(view):
+            return None
+        actions = pending.get("actions") or {}
+        if (
+            actions.get("tsumo")
+            or actions.get("ankan")
+            or actions.get("kakan")
+            or actions.get("ron")
+        ):
+            return None
+        b = view.get("b") or {}
+        return (
+            view.get("viewer"),
+            b.get("batch_index"),
+            actions.get("batch_draws"),
+            pending.get("player"),
+            pending.get("tile"),
+        )
+
+    def _sync_auto_discard(self, view: dict[str, Any] | None) -> None:
+        key = self._b_draw_auto_key(view)
+        if self._auto_discard_sent_key is not None:
+            if key == self._auto_discard_sent_key:
+                # 网络客户端发出摸切后，服务端视图可能还没刷新；
+                # 同一个摸牌状态不能重复自动提交。
+                if self._auto_discard_job is not None:
+                    self._cancel_auto_discard()
+                return
+            self._auto_discard_sent_key = None
+        if key is None:
+            if self._auto_discard_job is not None:
+                self._cancel_auto_discard()
+            return
+        if self._auto_discard_job is not None:
+            if self._auto_discard_key == key:
+                return
+            self._cancel_auto_discard()
+        self._auto_discard_key = key
+        self._auto_discard_job = self.root.after(
+            500, self._auto_discard_drawn
+        )
+
+    def _auto_discard_drawn(self) -> None:
+        self._auto_discard_job = None
+        key = self._auto_discard_key
+        self._auto_discard_key = None
+        if key is None or self._b_draw_auto_key(self.view) != key:
+            return
+        if self.engine is None:
+            return
+        self._auto_discard_sent_key = key
+        self._run_engine(self.engine.b_discard_drawn)
+
     def _redraw(self) -> None:
         w, h = self._begin_frame()
         if self.screen == "join":
@@ -647,6 +719,7 @@ class App:
             self._hide_entries()
             view = self.engine.get_view()
             self.view = view
+            self._sync_auto_discard(view)
             pending = view.get("pending", {})
             if self.hover_key is not None and (
                 pending.get("type") != "turn"
@@ -1097,6 +1170,8 @@ class App:
         self.chi_options = None
         self.declare_mode = None
         self.declare_eligible = set()
+        self._cancel_auto_discard()
+        self._auto_discard_sent_key = None
 
     def _on_close(self) -> None:
         try:
@@ -2273,6 +2348,17 @@ class App:
         if ptype in ("b_guess", "b_draw"):
             self._draw_guess_history(view, w, content_top + 8)
 
+    @staticmethod
+    def _stable_hand_tile_width(w: int) -> int:
+        """手牌牌宽只跟窗口宽度有关，不受摸牌/副露/当前手牌张数影响。"""
+        gap = 4
+        drawn_gap = 14
+        max_w = max(200.0, w - 2 * (PLATE_W + 36))
+        # 按开局最多 14 张（含摸牌）预留，保证整局手牌大小稳定。
+        return int(
+            min(62, max(34, (max_w - drawn_gap - 13 * gap) / 14))
+        )
+
     def _hand_metrics(
         self,
         w: int,
@@ -2283,10 +2369,8 @@ class App:
         n = len(hand)
         if n <= 0:
             return max(200.0, w - 2 * (PLATE_W + 36)), 0, 0
-        extra_gap = 14 if last_drawn is not None else 0
-        gap = 4
         max_w = max(200.0, w - 2 * (PLATE_W + 36))
-        tile_w = int(min(62, max(34, (max_w - extra_gap - (n - 1) * gap) / n)))
+        tile_w = self._stable_hand_tile_width(w)
         tile_h = int(round(tile_w * TILE_ASPECT))
         return max_w, tile_h, tile_w
 
@@ -2344,13 +2428,41 @@ class App:
         last_drawn: int | None,
         melds: Sequence[dict[str, Any]],
     ) -> dict[str, Any]:
-        """自己的手牌与副露布局：摸到的牌额外留出分隔。"""
-        return self._row_meld_layout(
-            w,
-            len(hand),
-            14 if last_drawn is not None else 0,
-            melds,
-        )
+        """自己的手牌与副露布局：手牌牌宽固定，摸牌和副露不参与缩放。"""
+        n = len(hand)
+        hand_gap = 4
+        drawn_gap = 14
+        meld_gap = 28
+        meld_group_gap = 8
+        meld_tile_gap = 1
+        tile_w = self._stable_hand_tile_width(w)
+        tile_h = int(round(tile_w * TILE_ASPECT))
+        hand_w = n * tile_w + max(0, n - 1) * hand_gap
+        if last_drawn is not None:
+            hand_w += drawn_gap
+        meld_w = 0.0
+        if melds:
+            meld_w = sum(
+                App._meld_width(m, tile_w, tile_h, gap=meld_tile_gap)
+                + meld_group_gap
+                for m in melds
+            ) - meld_group_gap
+        between_gap = meld_gap if melds else 0
+        total_w = hand_w + between_gap + meld_w
+        group_left = w / 2 - total_w / 2
+        return {
+            "tile_w": tile_w,
+            "tile_h": tile_h,
+            "hand_w": hand_w,
+            "meld_w": meld_w,
+            "total_w": total_w,
+            "hand_left": group_left,
+            "meld_right": (
+                group_left + hand_w + between_gap + meld_w if melds else None
+            ),
+            "drawn_gap": drawn_gap if last_drawn is not None else 0,
+            "meld_gap": between_gap,
+        }
 
     def _ellipsize(self, text: str, font: tuple, max_width: float) -> str:
         if self._measure(text, font)[0] <= max_width:
@@ -2919,6 +3031,7 @@ class App:
         elif ptype == "b_draw":
             actions = pending.get("actions", {})
             has_win = bool(actions.get("tsumo"))
+            has_ankan = bool(actions.get("ankan"))
             if has_win:
                 items.append(
                     {
@@ -2935,13 +3048,14 @@ class App:
                         "callback": (lambda t=tile: self._run_engine(lambda: self.engine.b_ankan(t))),
                     }
                 )
-            items.append(
-                {
-                    "text": "摸切（放弃和牌）" if has_win else "摸切",
-                    "style": "ghost" if has_win else "secondary",
-                    "callback": lambda: self._run_engine(self.engine.b_discard_drawn),
-                }
-            )
+            if has_win or has_ankan:
+                items.append(
+                    {
+                        "text": "摸切（放弃和牌）" if has_win else "摸切",
+                        "style": "ghost" if has_win else "secondary",
+                        "callback": lambda: self._run_engine(self.engine.b_discard_drawn),
+                    }
+                )
 
         return items, preview
 
@@ -3089,6 +3203,8 @@ class App:
             text = f"B 阶段 · 攻方第 {draws} / 5 次摸牌"
             if actions.get("tsumo"):
                 text += " · 可自摸"
+            elif not actions.get("ankan"):
+                text += " · 自动摸切中…"
             return text
         if ptype == "hand_over":
             return "本局结束"
