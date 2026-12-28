@@ -2539,6 +2539,14 @@ class App:
             self._draw_tile(bx, y, tile_w, tile_h, None, back=True)
             bx += tile_w + gap
 
+    @staticmethod
+    def _river_capacity(
+        max_width: float, tile_w: int, gap: int = 3
+    ) -> int:
+        """牌河每行容量：随可用宽度增加，最多为旧版 8 张的 3 倍。"""
+        fit = int((max_width + gap) // (tile_w + gap))
+        return max(8, min(24, fit))
+
     def _draw_table_river(
         self,
         cx: float,
@@ -2553,10 +2561,13 @@ class App:
             return
         n = len(discards)
         gap = 3
-        capacity = 8
         tile_w = 32
         area_h = max(1.0, area_bottom - area_top)
+        max_width = min(
+            900.0, max(200.0, cx * 2 - 2 * (PLATE_W + 36))
+        )
         while True:
+            capacity = self._river_capacity(max_width, tile_w, gap)
             tile_h = int(round(tile_w * TILE_ASPECT))
             rows_needed = math.ceil(n / capacity)
             block_h = rows_needed * tile_h + max(0, rows_needed - 1) * gap
@@ -2564,8 +2575,6 @@ class App:
                 break
             if tile_w > 12:
                 tile_w -= 2
-            elif capacity < 16:
-                capacity += 2
             else:
                 break
         tile_h = int(round(tile_w * TILE_ASPECT))
