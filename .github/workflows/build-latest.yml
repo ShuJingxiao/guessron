@@ -1,0 +1,76 @@
+name: Build latest portable package
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "测试者运行说明.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: latest-portable
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download fixed runtime environment
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path base, staging, dist | Out-Null
+          gh release download v0.1.0 --repo "${{ github.repository }}" --pattern "guessron-runtime-win64.zip" --dir base --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath "base\guessron-runtime-win64.zip" -DestinationPath "staging" -Force
+
+      - name: Overlay latest source and run tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $skip = @(".git", ".github", "runtime", "dist", "base", "staging")
+          Get-ChildItem -Force | Where-Object { $_.Name -notin $skip } | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination "staging" -Recurse -Force
+          }
+          $env:PYTHONIOENCODING = "utf-8"
+          Push-Location staging
+          & .\runtime\python\python.exe -m unittest discover -s tests -q
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { exit $code }
+
+      - name: Build portable zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $items = Get-ChildItem -LiteralPath "staging" -Force | ForEach-Object { $_.Name }
+          & tar.exe -a -c -f "dist\guessron-portable-win64.zip" -C "staging" @items
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item "dist\guessron-portable-win64.zip" | Select-Object FullName, Length, LastWriteTime
+
+      - name: Publish rolling latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "猜听牌 最新测试版"
+          body: |
+            Windows x64 便携测试包，已包含 Python 3.12.10、Tk、Pillow 和 Tailscale 官方安装器。
+
+            测试者请查看仓库里的《测试者运行说明.md》。
+
+            本次构建提交：`${{ github.sha }}`
+            构建运行：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          prerelease: false
+          make_latest: true
+          files: dist/guessron-portable-win64.zip
+          overwrite_files: true
